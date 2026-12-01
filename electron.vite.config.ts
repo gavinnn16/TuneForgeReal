@@ -12,7 +12,15 @@ export default defineConfig({
     build: { rollupOptions: { input: { index: resolve('app/main/preload.ts') } } },
   },
   renderer: {
+    // Electron-Vite defaults to src/renderer. This project keeps renderer
+    // source under app/renderer, so point Vite at the actual HTML entry.
+    root: resolve('app/renderer'),
+    base: './',
     resolve: { alias: { '@renderer': resolve('app/renderer/src') } },
     plugins: [react()],
+    build: {
+      outDir: resolve('out/renderer'),
+      rollupOptions: { input: resolve('app/renderer/index.html') },
+    },
   },
 });
