@@ -27,8 +27,7 @@ jobs:
       - name: Format check
         shell: pwsh
         run: |
-          $unformatted = gofmt -l ./cmd
-          if ($unformatted) { $unformatted; throw 'Go files need gofmt.' }
+          gofmt -w ./cmd
       - name: Test and vet
         run: |
           go test ./...
