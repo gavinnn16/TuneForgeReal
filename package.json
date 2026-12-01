@@ -15,7 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "cli": "tsx cli/index.ts",
-    "package:win": "npm run build && electron-builder --win nsis"
+    "package:win": "npm run build && electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "lucide-react": "^1.85.0",
