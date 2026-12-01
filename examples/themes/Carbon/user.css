@@ -1,0 +1,8 @@
+/* Example CSS variables for a charcoal Spotify theme. */
+:root {
+  --tf-carbon-bg: #101114;
+  --tf-carbon-panel: #17191e;
+  --tf-carbon-text: #f2f2f2;
+  --tf-carbon-muted: #a7a7a7;
+  --tf-carbon-accent: #1db954;
+}
