@@ -100,3 +100,5 @@ func verify(data,id string)error{
 	for _,x:=range entries{rel:=filepath.Clean(filepath.FromSlash(x.Path));if filepath.IsAbs(rel)||rel=="."||rel==".."||strings.HasPrefix(rel,".."+string(filepath.Separator)){return fmt.Errorf("unsafe path in backup manifest")};p:=filepath.Join(root,"Apps",rel);st,e:=os.Lstat(p);if e!=nil{return e};if !st.Mode().IsRegular()||st.Mode()&os.ModeSymlink!=0||st.Size()!=x.Bytes{return fmt.Errorf("backup file mismatch: %s",x.Path)};f,e:=os.Open(p);if e!=nil{return e};h:=sha256.New();n,e:=io.Copy(h,f);f.Close();if e!=nil{return e};if hex.EncodeToString(h.Sum(nil))!=x.SHA256||n!=x.Bytes{return fmt.Errorf("SHA-256 mismatch: %s",x.Path)};total+=n}
 	if len(entries)!=r.FileCount||total!=r.TotalBytes{return fmt.Errorf("backup totals mismatch")};fmt.Printf("Verified %s: %d files, %d bytes; all SHA-256 hashes match.\n",id,len(entries),total);return nil
 }
+
+// Native CLI build: standard library only; Spotify patching remains disabled until verified.
