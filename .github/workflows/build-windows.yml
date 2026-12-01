@@ -1,62 +1,59 @@
-name: Build TuneForge Windows installer
+name: Build TuneForge CLI (Windows)
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-    tags:
-      - 'v*'
+    branches: [main]
+    paths:
+      - 'cmd/**'
+      - 'go.mod'
+      - '.github/workflows/**'
+      - 'install.ps1'
 
 permissions:
   contents: read
 
 jobs:
-  windows-installer:
-    name: Windows x64 installer
+  build:
     runs-on: windows-latest
-    timeout-minutes: 30
-
+    timeout-minutes: 15
     steps:
-      - name: Check out source
+      - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Set up Node for the build machine only
-        uses: actions/setup-node@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
         with:
-          node-version: '22'
-
-      - name: Install build dependencies
-        run: npm install --no-audit --no-fund
-
-      - name: Type-check source
-        run: npm run typecheck
-
-      - name: Run automated tests
-        run: npm test
-
-      - name: Build Windows installer
-        run: npm run package:win
-
-      - name: Create installer checksum
+          go-version: '1.23.x'
+      - name: Format check
         shell: pwsh
         run: |
-          $files = Get-ChildItem -Path 'release' -Filter '*.exe' -File
-          if (-not $files) {
-            throw 'No Windows installer was produced.'
-          }
-          $lines = foreach ($file in $files) {
-            $hash = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $($file.Name)"
-          }
-          $lines | Set-Content -Path 'release/SHA256SUMS.txt' -Encoding ascii
-
-      - name: Upload installer artifact
+          $unformatted = gofmt -l ./cmd
+          if ($unformatted) { $unformatted; throw 'Go files need gofmt.' }
+      - name: Test and vet
+        run: |
+          go test ./...
+          go vet ./...
+      - name: Build Windows executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          go build -trimpath -buildvcs=false -ldflags "-s -w" -o dist/tuneforge.exe ./cmd/tuneforge
+          .\dist\tuneforge.exe version
+          .\dist\tuneforge.exe help
+      - name: Create SHA-256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -LiteralPath 'dist/tuneforge.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  tuneforge.exe" | Set-Content -Path 'dist/SHA256SUMS.txt' -Encoding ascii
+      - name: Add installer and readme
+        shell: pwsh
+        run: |
+          Copy-Item install.ps1 dist/install.ps1
+          Copy-Item CLI-INSTALL.md dist/README-INSTALL.txt
+      - name: Upload Windows CLI package
         uses: actions/upload-artifact@v4
         with:
-          name: TuneForge-Windows-x64-Installer
-          path: |
-            release/*.exe
-            release/SHA256SUMS.txt
+          name: TuneForge-CLI-Windows-x64
+          path: dist/*
           if-no-files-found: error
           retention-days: 30
