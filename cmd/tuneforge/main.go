@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const version = "0.2.0"
+const version = "0.2.3"
 
 type install struct { Root, Apps string; Running bool }
 type manifestEntry struct { Path string `json:"path"`; SHA256 string `json:"sha256"`; Bytes int64 `json:"bytes"` }
@@ -43,12 +43,21 @@ func run(args []string) error {
 	case "themes":
 		if len(args)>1 && args[1]=="list" { entries,_:=os.ReadDir(filepath.Join(data,"Themes")); for _,e:=range entries { if e.IsDir(){fmt.Println(e.Name())} }; return nil }; return fmt.Errorf("usage: tuneforge themes list")
 	case "theme":
-		if len(args)<3 || args[1]!="create" { return fmt.Errorf("usage: tuneforge theme create NAME") }
-		name:=strings.TrimSpace(strings.Join(args[2:]," ")); if name=="" || filepath.Base(name)!=name || strings.ContainsAny(name,"/\\:") { return fmt.Errorf("invalid theme name") }
-		dir:=filepath.Join(data,"Themes",name); if err:=os.Mkdir(dir,0700);err!=nil{return err}
-		if err:=os.WriteFile(filepath.Join(dir,"color.ini"),[]byte("[Base]\nmain = 101216\nsidebar = 0B0D11\nbutton = 7C9CFF\n"),0600);err!=nil{return err}
-		if err:=os.WriteFile(filepath.Join(dir,"user.css"),[]byte("/* Local TuneForge starter theme; not injected into Spotify yet. */\n"),0600);err!=nil{return err}
-		fmt.Println("Created local theme:",dir);return nil
+		if len(args)<2 { return fmt.Errorf("usage: tuneforge theme create NAME | import FOLDER") }
+		switch args[1] {
+		case "create":
+			if len(args)<3 { return fmt.Errorf("usage: tuneforge theme create NAME") }
+			name:=strings.TrimSpace(strings.Join(args[2:]," ")); if name=="" || filepath.Base(name)!=name || strings.ContainsAny(name,"/\\:") { return fmt.Errorf("invalid theme name") }
+			dir:=filepath.Join(data,"Themes",name); if err:=os.Mkdir(dir,0700);err!=nil{return err}
+			if err:=os.WriteFile(filepath.Join(dir,"color.ini"),[]byte("[Base]\nmain = 101216\nsidebar = 0B0D11\nbutton = 7C9CFF\n"),0600);err!=nil{return err}
+			if err:=os.WriteFile(filepath.Join(dir,"user.css"),[]byte("/* Local TuneForge starter theme; not injected into Spotify yet. */\n"),0600);err!=nil{return err}
+			fmt.Println("Created local theme:",dir);return nil
+		case "import":
+			if len(args)!=3 { return fmt.Errorf("usage: tuneforge theme import FOLDER") }
+			return importTheme(data,args[2])
+		default:
+			return fmt.Errorf("usage: tuneforge theme create NAME | import FOLDER")
+		}
 	case "backup":
 		if len(args)<2{return fmt.Errorf("usage: tuneforge backup create|list|verify|restore")}
 		switch args[1] {
@@ -77,7 +86,35 @@ func run(args []string) error {
 	default:return fmt.Errorf("unknown command %q; run tuneforge help",args[0])
 	}
 }
-func help(){fmt.Printf("TuneForge %s — Windows command-line tool\n\nCommands:\n  tuneforge help\n  tuneforge version\n  tuneforge status\n  tuneforge detect\n  tuneforge doctor\n  tuneforge backup create\n  tuneforge backup list\n  tuneforge backup verify ID\n  tuneforge themes list\n  tuneforge theme create NAME\n  tuneforge config path\n\nSpotify patching, injection, restore and self-update are not enabled in this build.\n",version)}
+func help(){fmt.Printf("TuneForge %s — Windows command-line tool\n\nCommands:\n  tuneforge help\n  tuneforge version\n  tuneforge status\n  tuneforge detect\n  tuneforge doctor\n  tuneforge backup create\n  tuneforge backup list\n  tuneforge backup verify ID\n  tuneforge themes list\n  tuneforge theme create NAME\n  tuneforge theme import FOLDER\n  tuneforge config path\n\nSpotify patching, injection, restore and self-update are not enabled in this build.\n",version)}
+func importTheme(data, source string) error {
+	abs, err := filepath.Abs(source); if err != nil { return err }
+	st, err := os.Lstat(abs); if err != nil { return err }
+	if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 { return fmt.Errorf("theme source must be a normal folder") }
+	name := filepath.Base(abs)
+	if name == "." || name == string(filepath.Separator) || strings.ContainsAny(name, "/\\:") { return fmt.Errorf("invalid theme folder name") }
+	hasThemeFile := false
+	err = filepath.WalkDir(abs, func(p string, d os.DirEntry, e error) error {
+		if e != nil { return e }
+		info, e := os.Lstat(p); if e != nil { return e }
+		if info.Mode()&os.ModeSymlink != 0 { return fmt.Errorf("theme contains a symbolic link: %s", p) }
+		if !info.IsDir() && (strings.EqualFold(d.Name(), "color.ini") || strings.EqualFold(d.Name(), "user.css") || strings.EqualFold(d.Name(), "theme.json")) { hasThemeFile = true }
+		return nil
+	})
+	if err != nil { return err }
+	if !hasThemeFile { return fmt.Errorf("folder does not contain color.ini, user.css, or theme.json") }
+	dest := filepath.Join(data, "Themes", name)
+	if _, err := os.Lstat(dest); err == nil { return fmt.Errorf("theme %q already exists; remove or rename it first", name) } else if !os.IsNotExist(err) { return err }
+	stage := dest + ".importing"
+	if err := os.MkdirAll(stage, 0700); err != nil { return err }
+	_, _, err = copyHash(abs, stage)
+	if err != nil { os.RemoveAll(stage); return err }
+	if err = os.Rename(stage, dest); err != nil { os.RemoveAll(stage); return err }
+	fmt.Printf("Imported theme %q into %s\\n", name, dest)
+	fmt.Println("Stored locally only; this does not inject or apply it to Spotify.")
+	return nil
+}
+
 func detect() []install {
 	var roots []string
 	if runtime.GOOS=="windows" { a:=os.Getenv("APPDATA");l:=os.Getenv("LOCALAPPDATA");pf:=os.Getenv("PROGRAMFILES");if pf==""{pf=`C:\Program Files`};roots=[]string{filepath.Join(a,"Spotify"),filepath.Join(l,"Programs","Spotify"),filepath.Join(pf,"Spotify")} } else if runtime.GOOS=="darwin" { roots=[]string{"/Applications/Spotify.app/Contents"} } else { h,_:=os.UserHomeDir();roots=[]string{filepath.Join(h,".local/share/spotify"),"/usr/share/spotify"} }
