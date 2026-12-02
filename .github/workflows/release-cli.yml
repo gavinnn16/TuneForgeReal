@@ -24,8 +24,14 @@ jobs:
       - name: Format, test, and vet
         shell: pwsh
         run: |
-          $files = gofmt -l ./cmd
-          if ($files) { Write-Error "Go files need formatting: $files" }
+          $unformatted = @()
+          Get-ChildItem -Path .\cmd -Recurse -Filter *.go | ForEach-Object {
+            $result = gofmt -l $_.FullName
+            if ($result) { $unformatted += $result }
+          }
+          if ($unformatted.Count -gt 0) {
+            Write-Error "Go files need formatting: $($unformatted -join ', ')"
+          }
           go test ./...
           go vet ./...
 
