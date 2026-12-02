@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const version = "0.2.0-dev"
+const version = "0.2.0"
 
 type install struct { Root, Apps string; Running bool }
 type manifestEntry struct { Path string `json:"path"`; SHA256 string `json:"sha256"`; Bytes int64 `json:"bytes"` }
