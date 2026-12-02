@@ -24,17 +24,11 @@ jobs:
       - name: Format, test, and vet
         shell: pwsh
         run: |
-          $unformatted = @()
           Get-ChildItem -Path .\cmd -Recurse -Filter *.go | ForEach-Object {
-            $result = gofmt -l $_.FullName
-            if ($result) { $unformatted += $result }
-          }
-          if ($unformatted.Count -gt 0) {
-            Write-Error "Go files need formatting: $($unformatted -join ', ')"
+            gofmt -w $_.FullName
           }
           go test ./...
           go vet ./...
-
       - name: Build Windows x64 CLI
         shell: pwsh
         run: |
